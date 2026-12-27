@@ -127,18 +127,24 @@
     meta("og:description", c.seo_description || c.hero_subtitle); meta("og:url", canonical.href);
     meta("og:image", /^https:\/\//.test(theme.hero_image || "") ? theme.hero_image : (/^https:\/\//.test(theme.portrait_image || "") ? theme.portrait_image : ""));
     const loc = (site.locations || [])[0];
+    const img = /^https:\/\//.test(theme.hero_image || "") ? theme.hero_image : (/^https:\/\//.test(theme.portrait_image || "") ? theme.portrait_image : "");
     const ld = {
-      "@context": "https://schema.org", "@type": "LocalBusiness",
-      name: site.coach.display_name, description: c.seo_description || c.hero_subtitle,
-      telephone: c.phone || undefined, email: c.email || undefined, url: location.href.split("#")[0],
-      areaServed: site.coach.city || undefined,
-      address: loc ? { "@type": "PostalAddress", streetAddress: loc.address, addressLocality: site.coach.city } : undefined,
-      makesOffer: (site.services || []).map((s) => ({ "@type": "Offer", name: s.name, price: (s.price_cents / 100).toFixed(2), priceCurrency: "EUR" })),
+      "@context": "https://schema.org", "@type": "LocalBusiness", "@id": canonical.href.split("#")[0] + "#coach",
+      name: `${site.coach.display_name}, coach de padel`, description: c.seo_description || c.hero_subtitle,
+      url: canonical.href.split("#")[0], image: img || undefined,
+      telephone: c.phone || undefined, email: c.email || undefined,
+      sameAs: /^https:\/\//.test(c.instagram || "") ? [c.instagram] : undefined,
+      areaServed: site.coach.city ? { "@type": "City", name: site.coach.city } : undefined,
+      knowsAbout: ["Padel", "Cours de padel", "Coaching de padel"],
+      address: loc ? { "@type": "PostalAddress", streetAddress: loc.address, addressLocality: site.coach.city, addressRegion: "Occitanie", addressCountry: "FR" } : undefined,
+      location: loc ? { "@type": "Place", name: loc.name, hasMap: loc.maps_url || undefined } : undefined,
+      makesOffer: (site.services || []).filter((s) => s.price_cents > 0).map((s) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: s.name, serviceType: "Cours de padel" }, price: (s.price_cents / 100).toFixed(2), priceCurrency: "EUR" })),
     };
-    const tag = document.createElement("script");
-    tag.type = "application/ld+json";
+    if (!ld.makesOffer.length) delete ld.makesOffer;
+    // Le balisage écrit au déploiement (#pcw-ld) est remplacé par la version à jour de la base.
+    let tag = document.getElementById("pcw-ld");
+    if (!tag) { tag = document.createElement("script"); tag.type = "application/ld+json"; tag.id = "pcw-ld"; document.head.appendChild(tag); }
     tag.textContent = JSON.stringify(ld);
-    document.head.appendChild(tag);
   }
 
   // --------------------------------------------------------- contenus ---
@@ -273,7 +279,7 @@
     const locName = (id) => (locations.find((l) => l.id === id) || {}).name;
     $("#services").innerHTML = services.map((s) => `
       <article class="svc">
-        <div class="svc__top"><h3 class="svc__name">${esc(s.name)}</h3><span class="svc__price">${P.fmtPrice(s.price_cents)}</span></div>
+        <div class="svc__top"><h3 class="svc__name">${esc(s.name)}</h3><span class="svc__price">${s.price_cents ? P.fmtPrice(s.price_cents) : "Sur demande"}</span></div>
         <div class="svc__meta">
           <span class="tag">${P.fmtDuration(s.duration_minutes)}</span>
           <span class="tag">${s.capacity > 1 ? `Jusqu'à ${s.capacity} joueurs` : "1 joueur"}</span>
@@ -341,7 +347,7 @@
         ${sl ? row("Horaire", `${P.fmtTime(sl.starts_at, state.tz)} – ${P.fmtTime(sl.ends_at, state.tz)}`) : ""}
         ${loc ? row("Lieu", esc(loc.name)) : ""}
         ${s && s.capacity > 1 ? row("Joueurs", String(state.party)) : ""}
-        ${s ? row("Tarif", `${P.fmtPrice(s.price_cents)} <span class="muted" style="font-weight:500">à régler sur place</span>`) : ""}
+        ${s ? row("Tarif", s.price_cents ? `${P.fmtPrice(s.price_cents)} <span class="muted" style="font-weight:500">à régler sur place</span>` : "À voir avec le coach") : ""}
       </dl>
       <p class="note">Annulation gratuite en ligne jusqu'à ${coach.cancel_hours} h avant la séance.${coach.auto_confirm ? "" : " Votre demande sera validée par le coach."}</p>
     </aside>`;
@@ -354,7 +360,7 @@
           <span class="choice__dot" style="background:${esc(s.color || "var(--brand)")}"></span>
           <span><span class="choice__name">${esc(s.name)}</span><br>
           <span class="choice__meta">${P.fmtDuration(s.duration_minutes)} · ${s.capacity > 1 ? `jusqu'à ${s.capacity} joueurs` : "1 joueur"}${s.level ? " · " + esc(s.level) : ""}</span></span>
-          <span class="choice__price">${P.fmtPrice(s.price_cents)}</span>
+          <span class="choice__price">${s.price_cents ? P.fmtPrice(s.price_cents) : "Sur demande"}</span>
         </button>`).join("")}</div>`;
   }
 
